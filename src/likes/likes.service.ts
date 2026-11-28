@@ -22,6 +22,9 @@ export const toggleLikes = async (
     try {
         await client.query("BEGIN");
 
+        const visible = await client.query("SELECT id FROM posts WHERE id = $1 AND NOT is_private FOR UPDATE", [postId]);
+        if (!visible.rowCount) throw Object.assign(new Error("게시글을 찾을 수 없습니다."), { status: 404 });
+
         // 2. 'likes' 테이블 (게시글)
         const deleteQuery = `
             DELETE FROM "likes" 
@@ -90,10 +93,11 @@ export const toggleLikes = async (
                                 u.profile_image_url AS "profileImageUrl",
                                 p.title AS title
                          FROM users u, posts p
-                         WHERE u.id = $1 AND p.id = $2`,
+                         WHERE u.id = $1 AND p.id = $2 AND NOT p.is_private`,
                         [userId, postId]
                     );
                     const info = infoResult.rows[0];
+                    if (!info) return;
                     notifyDiscord({
                         author: {
                             name: info?.nickname ?? `user#${userId}`,
@@ -157,6 +161,12 @@ export const toggleCommentLikes = async (
 
     try {
         await client.query("BEGIN");
+
+        const visible = await client.query(
+            "SELECT c.id FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = $1 AND NOT p.is_private FOR SHARE OF p",
+            [commentId]
+        );
+        if (!visible.rowCount) throw Object.assign(new Error("댓글을 찾을 수 없습니다."), { status: 404 });
 
         // 2. 'comments_likes' 테이블 (댓글)
         const deleteQuery = `
@@ -236,10 +246,11 @@ export const toggleCommentLikes = async (
                          FROM comments c
                          JOIN posts p ON p.id = c.post_id,
                               users u
-                         WHERE c.id = $1 AND u.id = $2`,
+                         WHERE c.id = $1 AND u.id = $2 AND NOT p.is_private`,
                         [commentId, userId]
                     );
                     const info = infoResult.rows[0];
+                    if (!info) return;
                     const snippet = info?.content
                         ? info.content.length > 100
                             ? info.content.slice(0, 100) + "…"

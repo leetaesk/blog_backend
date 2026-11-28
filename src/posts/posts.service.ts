@@ -36,7 +36,7 @@ export const getArchive = async (
         const limit = queryParams.limit || POSTS_PER_PAGE;
         const offset = (page - 1) * limit;
 
-        const filterConditions: string[] = [];
+        const filterConditions: string[] = ["NOT p.is_private"];
         const filterParams: (string | number)[] = [];
 
         if (category) {
@@ -157,7 +157,7 @@ export const getArchiveLikedByMe = async (
         const offset = (page - 1) * limit;
 
         // 2. 필터 조건 및 파라미터 배열 생성
-        const filterConditions: string[] = [];
+        const filterConditions: string[] = ["NOT p.is_private"];
         const filterParams: (string | number)[] = [];
 
         // ⭐️ 2-1. (핵심) userId로 필터링
@@ -295,7 +295,7 @@ export const getPostById = async ({
     currentUserId,
 }: GetPostByIdRequestDto): Promise<GetPostByIdResultType | null> => {
     try {
-        await query('UPDATE posts SET views = views + 1 WHERE id = $1', [postId]);
+        await query('UPDATE posts SET views = views + 1 WHERE id = $1 AND NOT is_private', [postId]);
 
         const postQueryStr = `
       SELECT
@@ -314,7 +314,7 @@ export const getPostById = async ({
       JOIN users u ON p.user_id = u.id
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN likes l ON l.post_id = p.id AND l.user_id = $2
-      WHERE p.id = $1
+      WHERE p.id = $1 AND NOT p.is_private
     `;
 
         const postResult = await query(postQueryStr, [postId, currentUserId]);

@@ -55,7 +55,7 @@ export const getComments = async (
             -- (postId에 해당하는 모든 댓글에 대해 현재 유저($2)의 좋아요 기록을 찾음)
             LEFT JOIN comments_likes cl ON cl.comment_id = c.id AND cl.user_id = $2
             
-            WHERE c.post_id = $1 -- $1 = postId
+            WHERE c.post_id = $1 AND EXISTS (SELECT 1 FROM posts p WHERE p.id = c.post_id AND NOT p.is_private) -- $1 = postId
             
             -- 계층 구조 조립을 위해 생성 시간 순으로 정렬
             ORDER BY c.created_at ASC;
@@ -160,7 +160,7 @@ export const getCommentsCreatedByMe = async (
             FROM comments c
             
             -- 댓글이 속한 게시글 정보 JOIN
-            JOIN posts p ON c.post_id = p.id
+            JOIN posts p ON c.post_id = p.id AND NOT p.is_private
             
             -- '좋아요' 정보 LEFT JOIN (로그인한 유저 ID($1) 기준)
             LEFT JOIN comments_likes cl ON cl.comment_id = c.id AND cl.user_id = $1
@@ -216,7 +216,7 @@ export const createComment = async (
 
     try {
         // (권장) 실제 게시글이 존재하는지 확인 (FK 제약조건으로도 가능하지만, 명시적 확인)
-        const postCheck = await query("SELECT id FROM posts WHERE id = $1", [
+        const postCheck = await query("SELECT id FROM posts WHERE id = $1 AND NOT is_private", [
             postId,
         ]);
         if (postCheck.rows.length === 0) {
@@ -255,7 +255,7 @@ export const createComment = async (
         // 2. 댓글 INSERT
         const insertQuery = `
             INSERT INTO comments (content, user_id, post_id, parent_comment_id)
-            VALUES ($1, $2, $3, $4)
+            SELECT $1, $2, id, $4 FROM posts WHERE id = $3 AND NOT is_private FOR SHARE
             RETURNING
                 id,
                 content,
@@ -269,6 +269,7 @@ export const createComment = async (
 
         const result = await query(insertQuery, params);
 
+        if (!result.rowCount) throw new Error("POST_NOT_FOUND");
         const newComment: createCommentResultType = result.rows[0];
 
         // 디스코드 알림 (fire-and-forget: 실패해도 댓글 작성에는 영향 없음)
@@ -279,10 +280,11 @@ export const createComment = async (
                             u.profile_image_url AS "profileImageUrl",
                             p.title AS title
                      FROM users u, posts p
-                     WHERE u.id = $1 AND p.id = $2`,
+                     WHERE u.id = $1 AND p.id = $2 AND NOT p.is_private`,
                     [userId, postId]
                 );
                 const info = infoResult.rows[0];
+                if (!info) return;
                 notifyDiscord({
                     author: {
                         name: info?.nickname ?? `user#${userId}`,
@@ -350,6 +352,7 @@ export const updateComment = async (
                 updated_at = CURRENT_TIMESTAMP
             WHERE 
                 id = $2 
+                AND EXISTS (SELECT 1 FROM posts WHERE id = comments.post_id AND NOT is_private)
                 AND user_id = $3 -- (안전장치) 소유권 재확인
             RETURNING
                 id,

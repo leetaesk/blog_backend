@@ -13,9 +13,11 @@ import {
     updatePostController,
 } from "./posts.controller";
 import { attachUserMiddleware, authMiddleware } from "../auth/auth.middleware";
+import visibilityRouter from "./visibility.route";
 import { isPostOwner } from "../auth/isOwner.middleware";
 
 const router = Router();
+router.use("/visibility", visibilityRouter);
 
 // GET /api/posts
 // 모든 글 목록 (/archive 페이지)

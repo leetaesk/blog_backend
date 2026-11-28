@@ -1,6 +1,8 @@
 import express from "express";
 import cors from "cors";
 import { query } from "./db";
+import { oauthRouter } from "./mcp/oauth";
+import mcpRouter from "./mcp/router";
 import postsRouter from "./posts/posts.route";
 import categoriesRouter from "./categories/categories.route";
 import authRouter from "./auth/auth.route";
@@ -99,7 +101,7 @@ app.get("/sitemap.xml", async (req, res) => {
 
         // 2. DB에서 게시글 가져오기 (SQL 방식 적용)
         // 실제 테이블명(posts)과 컬럼명(id)에 맞춰 수정해주세요.
-        const postsResult = await query("SELECT id FROM posts");
+        const postsResult = await query("SELECT id FROM posts WHERE NOT is_private");
 
         if (postsResult.rows && postsResult.rows.length > 0) {
             postsResult.rows.forEach((post: any) => {
@@ -124,6 +126,8 @@ app.get("/sitemap.xml", async (req, res) => {
 });
 
 // API 라우터들
+app.use(oauthRouter);
+app.use("/mcp", mcpRouter);
 app.use("/api/posts", postsRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/auth", authRouter);

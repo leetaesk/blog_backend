@@ -32,13 +32,9 @@ jobs:
                   username: ubuntu
                   key: ${{ secrets.EC2_KEY }}
                   script: |
+                      set -eu
                       # 최신 이미지 받기
                       # 👇 [중요] 본인 도커 허브 아이디로 변경
                       docker pull ${{ secrets.DOCKER_USERNAME }}/blog_backend:latest
 
-                      # 컨테이너 재실행 (알아서 새 이미지로 갈아끼움)
-                      docker compose down
-                      docker compose up -d
-
-                      # 찌꺼기 이미지 청소
-                      docker image prune -f
+                      docker compose up -d --no-deps app

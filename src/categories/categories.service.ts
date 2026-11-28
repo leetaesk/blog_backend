@@ -19,7 +19,7 @@ export const getCategories = async (): Promise<CategoryWithPostCount[]> => {
       FROM 
         categories c
       LEFT JOIN 
-        posts p ON c.id = p.category_id
+        posts p ON c.id = p.category_id AND NOT p.is_private
       GROUP BY 
         c.id, c.name
       ORDER BY 

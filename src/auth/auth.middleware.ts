@@ -88,7 +88,7 @@ export const isAdminMiddleware = async (
         }
 
         // 5. 모든 검증 통과!
-        req.user = user;
+        req.user = { userId: user.id, role: user.role };
         next(); // 다음 로직으로 이동
     } catch (error) {
         // 토큰이 만료되었거나, 변조된 경우

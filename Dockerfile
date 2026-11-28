@@ -5,7 +5,7 @@ FROM node:20 AS builder
 WORKDIR /app
 
 # 1. [중요] pnpm 설치 (기본 이미지엔 없어서 설치해야 함)
-RUN npm install -g pnpm
+RUN npm install -g pnpm@10.12.1
 
 # 2. 설정 파일 복사 (package.json이랑 락파일 둘 다!)
 COPY package.json pnpm-lock.yaml ./
@@ -26,7 +26,7 @@ WORKDIR /app
 
 # 1. pnpm + claude CLI 설치
 #    (디스코드 글쓰기 봇이 런타임에 `claude`를 spawn하므로 컨테이너에 반드시 필요)
-RUN npm install -g pnpm @anthropic-ai/claude-code
+RUN npm install -g pnpm@10.12.1 @anthropic-ai/claude-code
 
 # 2. 설정 파일 복사
 COPY package.json pnpm-lock.yaml ./
