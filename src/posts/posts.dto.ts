@@ -22,7 +22,9 @@ export interface Author {
 // =============================================
 // 핵심 데이터 타입 (재사용을 위해 분리)
 // =============================================
+type Audience = "public" | "friends" | "private";
 interface PostData {
+    visibility?: Audience;
     title: string;
     content: string;
     categoryId: number;
@@ -42,6 +44,7 @@ export interface GetArchiveRequestDto {
 }
 
 interface ArchiveItem {
+    visibility: Audience;
     id: number;
     title: string;
     summary: string;
@@ -95,6 +98,7 @@ export interface GetPostByIdRequestDto {
     currentUserId: number | undefined;
 }
 export interface GetPostByIdResultType {
+    visibility: Audience;
     id: number;
     title: string;
     content: string;
@@ -155,6 +159,7 @@ export type DeletePostResponseDto = CommonResponseDto<DeletePostResultType>;
 
 // 임시글 저장 요청 본문(작성 도중이라 미완성 가능). categoryId는 null 허용.
 export interface DraftPayload {
+    visibility?: Audience;
     title: string;
     content: string; // 본문 HTML
     categoryId: number | null;
@@ -188,6 +193,7 @@ export interface GetPostForEditRequestDto {
 }
 
 export interface GetPostForEditResultType {
+    visibility: Audience;
     title: string;
     content: string; // ❗️ 저장된 HTML 원본 (BlockNote 직렬화 결과)
     summary: string | null;

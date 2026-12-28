@@ -1,3 +1,4 @@
+import { readable } from "../posts/access";
 import { query } from "../db"; // (가정) DB 쿼리 함수
 import { notifyDiscord, SITE_URL } from "../utils/discordNotify";
 import {
@@ -55,7 +56,7 @@ export const getComments = async (
             -- (postId에 해당하는 모든 댓글에 대해 현재 유저($2)의 좋아요 기록을 찾음)
             LEFT JOIN comments_likes cl ON cl.comment_id = c.id AND cl.user_id = $2
             
-            WHERE c.post_id = $1 AND EXISTS (SELECT 1 FROM posts p WHERE p.id = c.post_id AND NOT p.is_private) -- $1 = postId
+            WHERE c.post_id = $1 AND EXISTS (SELECT 1 FROM posts p WHERE p.id = c.post_id AND ${readable(2)}) -- $1 = postId
             
             -- 계층 구조 조립을 위해 생성 시간 순으로 정렬
             ORDER BY c.created_at ASC;
@@ -160,7 +161,7 @@ export const getCommentsCreatedByMe = async (
             FROM comments c
             
             -- 댓글이 속한 게시글 정보 JOIN
-            JOIN posts p ON c.post_id = p.id AND NOT p.is_private
+            JOIN posts p ON c.post_id = p.id AND ${readable(1)}
             
             -- '좋아요' 정보 LEFT JOIN (로그인한 유저 ID($1) 기준)
             LEFT JOIN comments_likes cl ON cl.comment_id = c.id AND cl.user_id = $1
@@ -216,8 +217,8 @@ export const createComment = async (
 
     try {
         // (권장) 실제 게시글이 존재하는지 확인 (FK 제약조건으로도 가능하지만, 명시적 확인)
-        const postCheck = await query("SELECT id FROM posts WHERE id = $1 AND NOT is_private", [
-            postId,
+        const postCheck = await query(`SELECT id FROM posts p WHERE id = $1 AND ${readable(2)}`, [
+            postId, userId,
         ]);
         if (postCheck.rows.length === 0) {
             throw new Error("POST_NOT_FOUND");
@@ -255,7 +256,7 @@ export const createComment = async (
         // 2. 댓글 INSERT
         const insertQuery = `
             INSERT INTO comments (content, user_id, post_id, parent_comment_id)
-            SELECT $1, $2, id, $4 FROM posts WHERE id = $3 AND NOT is_private FOR SHARE
+            SELECT $1, $2, id, $4 FROM posts p WHERE id = $3 AND ${readable(2)} FOR SHARE OF p
             RETURNING
                 id,
                 content,
@@ -352,7 +353,7 @@ export const updateComment = async (
                 updated_at = CURRENT_TIMESTAMP
             WHERE 
                 id = $2 
-                AND EXISTS (SELECT 1 FROM posts WHERE id = comments.post_id AND NOT is_private)
+                AND EXISTS (SELECT 1 FROM posts p WHERE id = comments.post_id AND ${readable(3)})
                 AND user_id = $3 -- (안전장치) 소유권 재확인
             RETURNING
                 id,
@@ -404,6 +405,7 @@ export const deleteComment = async (
             DELETE FROM comments
             WHERE 
                 id = $1 
+                AND EXISTS (SELECT 1 FROM posts p WHERE id = comments.post_id AND ${readable(2)})
                 AND user_id = $2 -- (안전장치) 소유권 재확인
             RETURNING
                 id;

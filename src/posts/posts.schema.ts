@@ -1,6 +1,8 @@
+import { audience } from "./access";
 import { z } from "zod";
 
 export const createPostSchema = z.object({
+    visibility: audience.optional(),
     title: z
         .string({
             error: (issue) => {
@@ -75,6 +77,7 @@ export const updatePostSchema = createPostSchema.partial();
 // thumbnailUrl에 .url() 검증을 절대 걸지 말 것 (빈 문자열 허용).
 // =============================================
 export const draftSchema = z.object({
+    visibility: audience.optional(),
     title: z.string().default(""),
     content: z.string().default(""), // 본문 HTML, 빈 문자열 허용
     categoryId: z.number().nullable().default(null),

@@ -1,5 +1,6 @@
 // src/api/posts/posts.service.ts
 
+import { readable, audienceColumn } from "./access";
 import pool, { query } from "../db";
 import { sanitizeHtml } from "../utils/sanitize";
 import {
@@ -29,15 +30,15 @@ import {
 const POSTS_PER_PAGE = 12;
 
 export const getArchive = async (
-    queryParams: GetArchiveRequestDto
+    queryParams: GetArchiveRequestDto, viewerId?: number
 ): Promise<GetArchiveResultType> => {
     try {
         const { page, category, search } = queryParams;
         const limit = queryParams.limit || POSTS_PER_PAGE;
         const offset = (page - 1) * limit;
 
-        const filterConditions: string[] = ["NOT p.is_private"];
-        const filterParams: (string | number)[] = [];
+        const filterConditions: string[] = [readable(1)];
+        const filterParams: (string | number | null)[] = [viewerId ?? null];
 
         if (category) {
             filterConditions.push(`c.name = $${filterParams.length + 1}`);
@@ -88,7 +89,7 @@ export const getArchive = async (
 
         const postsQueryStr = `
       SELECT 
-          p.id, 
+          p.id, ${audienceColumn},
           p.title, 
           p.summary, 
           to_char(p.created_at, 'YYYY-MM-DD') AS "createdAt",
@@ -116,6 +117,7 @@ export const getArchive = async (
 
         const posts = postsResult.rows.map((row) => ({
             id: row.id,
+            visibility: row.visibility,
             title: row.title,
             summary: row.summary,
             createdAt: row.createdAt,
@@ -157,7 +159,7 @@ export const getArchiveLikedByMe = async (
         const offset = (page - 1) * limit;
 
         // 2. 필터 조건 및 파라미터 배열 생성
-        const filterConditions: string[] = ["NOT p.is_private"];
+        const filterConditions: string[] = [readable(1)];
         const filterParams: (string | number)[] = [];
 
         // ⭐️ 2-1. (핵심) userId로 필터링
@@ -228,7 +230,7 @@ export const getArchiveLikedByMe = async (
         // ❗️[수정] 여기도 마찬가지로 비표준 공백을 모두 수정했습니다.
         const postsQueryStr = `
             SELECT 
-                p.id, 
+                p.id, ${audienceColumn},
                 p.title, 
                 p.summary, 
                 to_char(p.created_at, 'YYYY-MM-DD') AS "createdAt",
@@ -258,6 +260,7 @@ export const getArchiveLikedByMe = async (
         // 8. 결과 데이터 매핑
         const posts = postsResult.rows.map((row) => ({
             id: row.id,
+            visibility: row.visibility,
             title: row.title,
             summary: row.summary,
             createdAt: row.createdAt,
@@ -295,11 +298,11 @@ export const getPostById = async ({
     currentUserId,
 }: GetPostByIdRequestDto): Promise<GetPostByIdResultType | null> => {
     try {
-        await query('UPDATE posts SET views = views + 1 WHERE id = $1 AND NOT is_private', [postId]);
+        await query(`UPDATE posts p SET views = views + 1 WHERE id = $1 AND ${readable(2)}`, [postId, currentUserId]);
 
         const postQueryStr = `
       SELECT
-        p.id, p.title, p.content, p.thumbnail_url AS "thumbnailUrl", p.views,
+        p.id, ${audienceColumn}, p.title, p.content, p.thumbnail_url AS "thumbnailUrl", p.views,
         p.likes_count AS "likesCount",
         to_char(p.created_at, 'YYYY-MM-DD HH24:MI:SS') AS "createdAt",
         to_char(p.updated_at, 'YYYY-MM-DD HH24:MI:SS') AS "updatedAt",
@@ -314,7 +317,7 @@ export const getPostById = async ({
       JOIN users u ON p.user_id = u.id
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN likes l ON l.post_id = p.id AND l.user_id = $2
-      WHERE p.id = $1 AND NOT p.is_private
+      WHERE p.id = $1 AND ${readable(2)}
     `;
 
         const postResult = await query(postQueryStr, [postId, currentUserId]);
@@ -339,6 +342,7 @@ export const getPostById = async ({
         // 최종 데이터 조립
         const result: GetPostByIdResultType = {
             id: postRow.id,
+            visibility: postRow.visibility,
             title: postRow.title,
             content: sanitizedHtml,
             thumbnailUrl: postRow.thumbnailUrl,
@@ -386,8 +390,8 @@ export const postPost = async (
         // 2. 'posts' 테이블에 새 게시글 삽입
         // =======================================================
         const insertPostQuery = `
-            INSERT INTO "posts" (user_id, title, content, summary, category_id, thumbnail_url)
-            VALUES ($1, $2, $3, $4, $5, $6)
+            INSERT INTO "posts" (user_id, title, content, summary, category_id, thumbnail_url, is_private, friends_only)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             RETURNING id; -- ⭐️ 생성된 게시글의 id를 바로 반환받습니다.
         `;
         const postValues = [
@@ -397,6 +401,8 @@ export const postPost = async (
             dto.summary,
             dto.categoryId,
             dto.thumbnailUrl,
+            (dto.visibility ?? "public") !== "public",
+            dto.visibility === "friends",
         ];
         const postResult = await client.query(insertPostQuery, postValues);
         const postId = postResult.rows[0].id; // 새로 생성된 게시글의 ID
@@ -470,7 +476,11 @@ export const postPost = async (
 export const updatePost = async (
     dto: UpdatePostRequestDto
 ): Promise<UpdatePostResultType> => {
-    const { postId, ...updateData } = dto;
+    const { postId, visibility, ...fields } = dto;
+    const updateData = {
+        ...fields,
+        ...(visibility && { is_private: visibility !== "public", friends_only: visibility === "friends" }),
+    };
     const client = await pool.connect();
 
     try {
@@ -592,7 +602,7 @@ export const getPostForEdit = async ({
     try {
         // 1. posts 테이블에서 원본 데이터를 조회합니다.
         const postQueryStr = `
-      SELECT title, content, summary, thumbnail_url AS "thumbnailUrl", category_id AS "categoryId"
+      SELECT ${audienceColumn}, title, content, summary, thumbnail_url AS "thumbnailUrl", category_id AS "categoryId"
       FROM posts
       WHERE id = $1
     `;
@@ -616,6 +626,7 @@ export const getPostForEdit = async ({
 
         // 3. 원본 데이터와 태그 이름을 조합하여 반환합니다.
         return {
+            visibility: postRow.visibility,
             title: postRow.title,
             content: postRow.content, // content는 저장된 HTML 원본 그대로 (수정기 BlockNote가 직접 로드)
             summary: postRow.summary,
@@ -647,7 +658,7 @@ export const getDrafts = async (
 ): Promise<GetDraftsResultType> => {
     const queryStr = `
         SELECT
-            id, title, content, summary,
+            id, visibility, title, content, summary,
             category_id   AS "categoryId",
             thumbnail_url AS "thumbnailUrl",
             tags,
@@ -660,6 +671,7 @@ export const getDrafts = async (
 
     return result.rows.map(
         (row): DraftDetail => ({
+            visibility: row.visibility,
             id: row.id,
             title: row.title,
             content: row.content,
@@ -678,8 +690,8 @@ export const createDraft = async (
     payload: DraftPayload
 ): Promise<CreateDraftResultType> => {
     const queryStr = `
-        INSERT INTO drafts (user_id, title, content, summary, thumbnail_url, category_id, tags)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        INSERT INTO drafts (user_id, title, content, summary, thumbnail_url, category_id, tags, visibility)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING id, ${UPDATED_AT_FMT} AS "updatedAt"
     `;
     const values = [
@@ -690,6 +702,7 @@ export const createDraft = async (
         payload.thumbnailUrl,
         payload.categoryId,
         payload.tags,
+        payload.visibility ?? "public",
     ];
     const result = await query(queryStr, values);
     return { id: result.rows[0].id, updatedAt: result.rows[0].updatedAt };
@@ -704,7 +717,7 @@ export const updateDraft = async (
     const queryStr = `
         UPDATE drafts
         SET title = $1, content = $2, summary = $3, thumbnail_url = $4,
-            category_id = $5, tags = $6, updated_at = CURRENT_TIMESTAMP
+            category_id = $5, tags = $6, visibility = COALESCE($9, visibility), updated_at = CURRENT_TIMESTAMP
         WHERE id = $7 AND user_id = $8
         RETURNING ${UPDATED_AT_FMT} AS "updatedAt"
     `;
@@ -717,6 +730,7 @@ export const updateDraft = async (
         payload.tags,
         draftId,
         userId,
+        payload.visibility,
     ];
     const result = await query(queryStr, values);
     if (result.rows.length === 0) return null;

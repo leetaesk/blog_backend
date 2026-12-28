@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import express from "express";
 import cors from "cors";
 import { query } from "./db";
@@ -128,6 +130,10 @@ app.get("/sitemap.xml", async (req, res) => {
 // API 라우터들
 app.use(oauthRouter);
 app.use("/mcp", mcpRouter);
+app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+});
 app.use("/api/posts", postsRouter);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/auth", authRouter);
@@ -163,20 +169,13 @@ app.use(
     },
 );
 
-// DB 연결 테스트
-(async () => {
-    try {
-        const result = await query("SELECT NOW()");
-        console.log(
-            "✅ Database connection successful. Current time:",
-            result.rows[0].now,
-        );
-    } catch (err) {
-        console.error("🔥 Database connection failed.", err);
-    }
-})();
+// 공개 범위 컬럼이 준비되기 전에는 요청을 받지 않는다.
+async function start() {
+    await query(readFileSync(join(__dirname, "../migrations/003_friends.sql"), "utf8"));
+    app.listen(port, "0.0.0.0", onListening);
+}
 
-app.listen(port, "0.0.0.0", () => {
+function onListening() {
     // 한국 시간(KST)으로 보기 좋게 포맷팅
     const now = new Date().toLocaleString("ko-KR", {
         timeZone: "Asia/Seoul",
@@ -201,4 +200,5 @@ app.listen(port, "0.0.0.0", () => {
 
     // 매일 아침 8시 "오늘의 개발지식" 크론잡 (웹훅 URL 없으면 자동 비활성화)
     startDailyKnowledge();
-});
+}
+start().catch((error) => { console.error(error); process.exit(1); });

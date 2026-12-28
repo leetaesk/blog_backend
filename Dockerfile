@@ -37,6 +37,7 @@ RUN pnpm install --prod --frozen-lockfile
 
 # 4. 빌드된 파일(dist)만 1단계에서 가져오기
 COPY --from=builder /app/dist ./dist
+COPY migrations ./migrations
 
 # 5. 포트 열기
 EXPOSE 3000

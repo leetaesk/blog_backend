@@ -51,6 +51,7 @@ export const isOwnerMiddleware = (config: OwnerMiddlewareConfig) => {
                 FROM "${config.tableName}" p
                 JOIN "users" u ON u.id = $1
                 WHERE p.id = $2
+                ${config.tableName === "posts" ? "AND (NOT p.is_private OR u.role = 'admin')" : ""}
             `;
             const queryResult = await query(checkOwnerQuery, [
                 loggedInUserId,

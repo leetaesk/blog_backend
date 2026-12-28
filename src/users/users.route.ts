@@ -3,7 +3,10 @@ import { authMiddleware } from "../auth/auth.middleware";
 import { updateMyProfileController } from "./users.controller";
 import multer from "multer";
 
+import adminRouter from "./admin.route";
+
 const usersRouter = Router();
+usersRouter.use("/admin", adminRouter);
 
 // ⭐️ S3 업로드를 위한 multer 설정 (images.router.ts에서 가져옴)
 const upload = multer({

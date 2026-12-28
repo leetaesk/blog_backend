@@ -1,3 +1,4 @@
+import { readable } from "../posts/access";
 import pool, { query } from "../db";
 import {
     CategoryWithPostCount,
@@ -9,7 +10,7 @@ import {
  * 모든 카테고리와 각 카테고리에 속한 게시글 수를 조회합니다.
  * (성공: CategoryWithPostCount[] 반환 / 실패: throw error)
  */
-export const getCategories = async (): Promise<CategoryWithPostCount[]> => {
+export const getCategories = async (userId?: number): Promise<CategoryWithPostCount[]> => {
     try {
         const queryString = `
       SELECT 
@@ -19,14 +20,14 @@ export const getCategories = async (): Promise<CategoryWithPostCount[]> => {
       FROM 
         categories c
       LEFT JOIN 
-        posts p ON c.id = p.category_id AND NOT p.is_private
+        posts p ON c.id = p.category_id AND ${readable(1)}
       GROUP BY 
         c.id, c.name
       ORDER BY 
         c.name ASC
     `;
 
-        const result = await query(queryString);
+        const result = await query(queryString, [userId]);
 
         // DB에서 COUNT 결과는 문자열일 수 있으므로 숫자로 변환합니다.
         const categories = result.rows.map((row) => ({

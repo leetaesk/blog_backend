@@ -1,3 +1,4 @@
+import { readable } from "../posts/access";
 import pool, { query } from "../db";
 import { notifyDiscord, SITE_URL } from "../utils/discordNotify";
 // ❗️ 1. DTO import를 DTO 파일에 맞춰 'Post'와 'Comment'로 명확히 구분합니다.
@@ -22,7 +23,7 @@ export const toggleLikes = async (
     try {
         await client.query("BEGIN");
 
-        const visible = await client.query("SELECT id FROM posts WHERE id = $1 AND NOT is_private FOR UPDATE", [postId]);
+        const visible = await client.query(`SELECT id FROM posts p WHERE id = $1 AND ${readable(2)} FOR UPDATE OF p`, [postId, userId]);
         if (!visible.rowCount) throw Object.assign(new Error("게시글을 찾을 수 없습니다."), { status: 404 });
 
         // 2. 'likes' 테이블 (게시글)
@@ -163,8 +164,8 @@ export const toggleCommentLikes = async (
         await client.query("BEGIN");
 
         const visible = await client.query(
-            "SELECT c.id FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = $1 AND NOT p.is_private FOR SHARE OF p",
-            [commentId]
+            `SELECT c.id FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.id = $1 AND ${readable(2)} FOR SHARE OF p`,
+            [commentId, userId]
         );
         if (!visible.rowCount) throw Object.assign(new Error("댓글을 찾을 수 없습니다."), { status: 404 });
 

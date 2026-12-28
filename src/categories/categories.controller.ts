@@ -16,7 +16,7 @@ export const handleGetCategories = async (
 ) => {
     try {
         // 1. 서비스가 순수 데이터(CategoryWithPostCount[])를 반환
-        const categories = await getCategories();
+        const categories = await getCategories(req.user?.userId);
 
         // 2. 컨트롤러가 DTO를 조립하여 응답
         // ✨ GetCategoriesResponseDto 타입을 명시합니다.

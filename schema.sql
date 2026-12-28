@@ -139,6 +139,7 @@ ALTER TABLE public.post_tags OWNER TO postgres;
 --
 
 CREATE TABLE public.drafts (
+    visibility text NOT NULL DEFAULT 'public' CHECK (visibility IN ('public','friends','private')),
     id integer NOT NULL,
     user_id integer NOT NULL,
     title character varying(255) DEFAULT ''::character varying NOT NULL,
@@ -182,6 +183,7 @@ ALTER SEQUENCE public.drafts_id_seq OWNED BY public.drafts.id;
 
 CREATE TABLE public.posts (
     is_private boolean DEFAULT false NOT NULL,
+    friends_only boolean NOT NULL DEFAULT false CHECK (NOT friends_only OR is_private),
     id integer NOT NULL,
     title character varying(255) NOT NULL,
     content text,
@@ -259,6 +261,7 @@ ALTER SEQUENCE public.tags_id_seq OWNED BY public.tags.id;
 --
 
 CREATE TABLE public.users (
+    is_friend boolean NOT NULL DEFAULT false,
     id integer NOT NULL,
     email character varying(255),
     nickname character varying(50) NOT NULL,

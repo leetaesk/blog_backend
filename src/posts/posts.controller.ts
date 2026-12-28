@@ -47,7 +47,7 @@ export const getArchiveController = async (
         }
 
         // 3. 서비스 호출
-        const result = await getArchive(query);
+        const result = await getArchive(query, req.user?.userId);
 
         // 4. 성공 응답
         return res.status(200).json({

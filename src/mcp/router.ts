@@ -20,7 +20,7 @@ router.post("/", async (req, res) => {
         annotations: { readOnlyHint: true },
     }, async (input) => toolResult(await listPosts(input)));
     server.registerTool("set_post_visibility", {
-        description: "지정한 게시글의 공개 여부를 일괄 변경합니다. isPrivate가 true면 비공개, false면 공개입니다.",
+        description: "지정한 게시글의 공개 여부를 일괄 변경합니다. visibility에 public, friends, private 중 하나를 입력하세요. 기존 isPrivate와 동시에 지정할 수 없습니다.",
         inputSchema: visibilityInput.shape,
         annotations: { idempotentHint: true },
     }, async (input) => toolResult(await setVisibility(input)));

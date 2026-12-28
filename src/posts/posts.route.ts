@@ -12,7 +12,7 @@ import {
     updateDraftController,
     updatePostController,
 } from "./posts.controller";
-import { attachUserMiddleware, authMiddleware } from "../auth/auth.middleware";
+import { attachUserMiddleware, authMiddleware, isAdminMiddleware } from "../auth/auth.middleware";
 import visibilityRouter from "./visibility.route";
 import { isPostOwner } from "../auth/isOwner.middleware";
 
@@ -21,7 +21,7 @@ router.use("/visibility", visibilityRouter);
 
 // GET /api/posts
 // 모든 글 목록 (/archive 페이지)
-router.get("/", getArchiveController);
+router.get("/", attachUserMiddleware, getArchiveController);
 
 // ⭐️ (신규) 좋아요한 글 목록
 router.get(
@@ -41,7 +41,11 @@ router.delete("/drafts/:draftId", authMiddleware, deleteDraftController);
 
 // POST /api/posts
 // 글 작성
-router.post("/", authMiddleware, postPostController);
+const checkAudience: import("express").RequestHandler = (req, res, next) => {
+    if (req.body?.visibility !== undefined) return isAdminMiddleware(req, res, next);
+    next();
+};
+router.post("/", authMiddleware, checkAudience, postPostController);
 
 // GET /api/posts/:postId
 // 글 상세 (/posts/:postID)
@@ -52,6 +56,7 @@ router.patch(
     "/:postId",
     authMiddleware, // 1. 로그인 여부 확인
     isPostOwner, // 2. 게시글 소유자 또는 관리자인지 확인
+    checkAudience,
     updatePostController
 );
 

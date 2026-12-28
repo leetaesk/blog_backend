@@ -5,11 +5,11 @@ import {
     handleCreateCategory,
     handleGetCategories,
 } from "./categories.controller";
-import { authMiddleware, isAdminMiddleware } from "../auth/auth.middleware";
+import { attachUserMiddleware, authMiddleware, isAdminMiddleware } from "../auth/auth.middleware";
 
 const categoriesRouter = Router();
 
-categoriesRouter.get("/", handleGetCategories);
+categoriesRouter.get("/", attachUserMiddleware, handleGetCategories);
 categoriesRouter.post(
     "/",
     authMiddleware,
