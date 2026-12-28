@@ -78,7 +78,9 @@ ready() {
   [[ "$response" == "$release" ]]
 }
 wait_ready() {
-  for _ in {1..60}; do
+  # Cold starts on the small host can exceed a minute after extracting layers.
+  local deadline=$((SECONDS + 180))
+  while (( SECONDS < deadline )); do
     if ready "$@"; then return 0; fi
     sleep 1
   done
