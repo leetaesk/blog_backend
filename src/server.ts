@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import express from "express";
 import cors from "cors";
-import { query } from "./db";
+import pool, { query } from "./db";
 import { oauthRouter } from "./mcp/oauth";
 import mcpRouter from "./mcp/router";
 import postsRouter from "./posts/posts.route";
@@ -67,6 +67,16 @@ app.get("/", (req, res) => {
         deployedAt: serverStartTime,
         env: process.env.NODE_ENV || "development",
     });
+});
+
+app.get("/health/ready", async (_req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+        await pool.query("SELECT 1");
+        res.type("text").send(process.env.BLOG_RELEASE || "ready");
+    } catch {
+        res.sendStatus(503);
+    }
 });
 
 app.get("/api-docs.json", (req, res) => {
@@ -171,7 +181,13 @@ app.use(
 
 // 공개 범위 컬럼이 준비되기 전에는 요청을 받지 않는다.
 async function start() {
-    await query(readFileSync(join(__dirname, "../migrations/003_friends.sql"), "utf8"));
+    // Avoid taking table locks on each rolling deployment after the migration.
+    const schema = await pool.query(`SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND (table_name, column_name) IN
+        (('posts','friends_only'), ('users','is_friend'), ('drafts','visibility'))`);
+    if (schema.rowCount !== 3) {
+        await query(readFileSync(join(__dirname, "../migrations/003_friends.sql"), "utf8"));
+    }
     app.listen(port, "0.0.0.0", onListening);
 }
 
@@ -195,6 +211,16 @@ function onListening() {
   ------------------------------------------------------
     `);
 
+    startJobsWhenActive();
+}
+
+// Only the active container runs the Discord client and cron. The activation
+// marker survives a container restart, but not recreation of the next release.
+function startJobsWhenActive() {
+    if (process.env.BLOG_RELEASE && !existsSync("/tmp/blog-jobs-active")) {
+        setTimeout(startJobsWhenActive, 1000);
+        return;
+    }
     // 디스코드 글쓰기 봇 시작 (토큰 없으면 내부에서 자동 비활성화)
     startBot();
 
