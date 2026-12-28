@@ -74,7 +74,8 @@ drain() {
 }
 ready() {
   local response
-  response=$(curl -fsS --max-time 4 "$@" 2>/dev/null) && [[ "$response" == "$release" ]]
+  response=$(curl -fsS --max-time 4 "$@" 2>/dev/null || true)
+  [[ "$response" == "$release" ]]
 }
 wait_ready() {
   for _ in {1..60}; do
